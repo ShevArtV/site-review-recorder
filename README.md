@@ -1,75 +1,227 @@
 # Site Review Recorder
 
-Screen and voice recording widget for people who review a site before release. A reviewer
-opens the site with a personal link, records the screen with comments spoken aloud and
-the recording lands on the same server. Visitors without the link see nothing.
+**English.** A small widget for people who review a site before release. The reviewer opens
+the site with a personal link (`?review=<key>`), records the screen with spoken comments, and
+the recording is uploaded to the same server together with a JSON timeline of visited pages.
+Visitors without the link see nothing. Plain PHP 7.4+ and vanilla JS, no build step, no
+dependencies, works with any PHP site. Documentation below is in Russian.
 
-Plain PHP 7.4+ and vanilla JS. No build step, no dependencies, no engine lock-in.
+---
 
-## Install in 3 steps
+Виджет записи экрана и голоса для приёмки сайта. Приёмщик открывает сайт по личной ссылке,
+проходит по страницам и вслух комментирует, что видит. Запись вместе с таймлайном посещённых
+страниц и комментарием загружается на тот же сервер. Посетители без ссылки виджет не видят:
+скрипт ничего не рисует и никуда не ходит.
 
-1. **Copy the files** into any public directory of the site, e.g. `/review-recorder/`
-   (`review.js`, `widget.js`, `widget.css`, `uploader.js`, `recorder.html`, `recorder.js`,
-   `upload.php`).
-2. **Configure.** Copy `config.example.php` to `config.php` next to `upload.php` (or put it
-   anywhere and set the `REVIEW_RECORDER_CONFIG` env variable for PHP). Add reviewer keys,
-   the admin key and `storage_dir` **outside the webroot**, writable by the PHP user.
-3. **Include one line** on every page, before `</body>` or in `<head>`:
+Чистый PHP 7.4+ и JS без сборки и зависимостей, к движку сайта не привязан.
+
+## Как это работает
+
+- **Пульт на странице.** `review.js` подключается на всех страницах. Без куки приёмки он сразу
+  выходит. С кукой подгружает `widget.js` и показывает плавающую панель: записать, пауза,
+  продолжить, стоп, голос вкл/выкл (переключается и до старта, и во время записи).
+- **Отдельное окно записи.** Кнопка «Записать экран» открывает маленькое окно `recorder.html`
+  на том же домене. Запись (`getDisplayMedia` + `MediaRecorder`) идёт в нём, а не на странице
+  сайта. На обычном многостраничном сайте каждый переход перезагружает страницу и убил бы
+  запись. Окно живёт отдельно, поэтому приёмщик спокойно ходит по сайту. Панели на страницах
+  управляют окном через `BroadcastChannel` и показывают его состояние.
+- **Старт — кликом в окне записи.** Браузер разрешает `getDisplayMedia` только по клику
+  пользователя в том же окне, поэтому после открытия окна нужно нажать в нём «Выбрать вкладку
+  и начать» и выбрать вкладку сайта. Кнопка «Перейти к окну записи» на странице выводит уже
+  открытое окно на передний план.
+- **Голос** идёт через Web Audio (GainNode): микрофон можно выключить, включить или дать
+  разрешение посреди записи, запись не перезапускается.
+- **После стопа** — необязательный комментарий или ссылка на задачу, «Сохранить», загрузка
+  частями с прогрессом. Запоминаются страницы, открытые во время записи, со сдвигом по времени.
+- **Телефоны и планшеты** не умеют записывать экран из веб-страницы. Панель предлагает
+  записать экран встроенной функцией системы и загрузить файл:
+  - **iPhone / iPad:** Настройки → Пункт управления → добавить «Запись экрана». Открыть
+    Пункт управления, долгое нажатие на кнопку записи → включить «Микрофон» → «Начать запись».
+    Остановить — красная плашка вверху экрана. Видео окажется в «Фото».
+  - **Android:** шторка быстрых настроек → «Запись экрана» (на некоторых моделях её надо
+    сначала добавить в шторку) → выбрать запись звука с микрофона → «Начать». Остановить — из
+    шторки. Видео окажется в галерее (папка Movies или Screen recordings).
+
+  Затем на сайте в панели — «Загрузить видеофайл». На компьютере тот же вариант есть в меню панели.
+
+## Требования
+
+- PHP 7.4+ с расширением `mbstring`, любой веб-сервер.
+- HTTPS (браузеры дают запись экрана и микрофон только на защищённых страницах и localhost).
+- Браузер приёмщика:
+
+| Браузер | Запись экрана | Статус |
+|---|---|---|
+| Chrome, Edge (компьютер) | да, с выбором вкладки | проверено |
+| Opera, Яндекс Браузер (компьютер) | должно работать (Chromium) | не проверено |
+| Firefox (компьютер) | экран или окно, без выбора вкладки | не проверено |
+| Safari 15.4+ (macOS) | экран или окно, файл MP4 | не проверено |
+| iOS, Android | нет, загрузка файла встроенной записи | проверено в эмуляции |
+
+## Установка на сайт на PHP
+
+Пример ниже: виджет лежит в `/review-recorder/` внутри webroot `/srv/example/public`, конфиг и
+записи — рядом, вне webroot. Пути подставьте свои.
+
+1. **Файлы виджета** скопировать в публичный каталог сайта:
+
+   ```bash
+   mkdir -p /srv/example/public/review-recorder
+   cp review.js widget.js widget.css uploader.js recorder.html recorder.js upload.php \
+      /srv/example/public/review-recorder/
+   ```
+
+2. **Подключить скрипт** в общий шаблон сайта (layout, header или footer — то, что выводится
+   на всех страницах), перед `</body>` или в `<head>`:
 
    ```html
    <script src="/review-recorder/review.js" defer></script>
    ```
 
-Reviewer link: `https://example.com/?review=<key>`. The key is checked once, stored in a
-cookie for 30 days and removed from the address bar. `?review=off` or the panel menu
-«Выйти из режима приёмки» leaves review mode.
+   Путь к остальным файлам и к `upload.php` скрипт берёт из своего `src`, поэтому каталог
+   может называться как угодно.
 
-## How it works
+3. **Каталог записей вне webroot**, владелец — пользователь, от которого работает PHP-FPM
+   (часто `www-data`; посмотреть — `user` в конфиге пула, например
+   `/etc/php/8.x/fpm/pool.d/*.conf`):
 
-- Without the cookie `review.js` exits immediately: no DOM, no requests.
-- «Записать экран» opens a small recorder window on the same domain. The reviewer picks
-  the site tab there; recording runs in that window, so navigating the site does not stop it.
-  The floating panel on every page mirrors the state and controls the recorder over
-  `BroadcastChannel`: pause, resume, stop, voice on/off (also before the start).
-- Voice goes through a Web Audio gain node, so the mic can be muted, unmuted or granted
-  mid-recording without restarting it.
-- After stop: optional comment or task link, «Сохранить», chunked upload with progress.
-  Pages visited during the recording are saved with time offsets.
-- Phones and tablets cannot capture the screen from a web page: the panel offers to record
-  with the built-in screen recorder and upload the file. Desktop has the same option in the menu.
+   ```bash
+   mkdir -p /srv/example/review-recordings
+   chown www-data:www-data /srv/example/review-recordings
+   chmod 0750 /srv/example/review-recordings
+   ```
 
-## Storage and access
+4. **Конфиг с ключами.** Скопировать `config.example.php` в `config.php` и заполнить:
 
-Each recording is `<storage_dir>/<id>.<ext>` plus `<id>.json` with date, reviewer, start page,
-visited pages, comment, duration, size, user agent. Recordings older than `retention_days`
-are deleted automatically (checked at most hourly on upload and list).
+   ```bash
+   php -r "echo bin2hex(random_bytes(16)), PHP_EOL;"   # ключ приёмщика (не короче 16 символов)
+   php -r "echo bin2hex(random_bytes(24)), PHP_EOL;"   # админ-ключ
+   ```
 
-For the analyst (admin key in the `admin` parameter or `X-Review-Admin` header):
+   ```php
+   return [
+       'keys' => ['anna' => '<ключ приёмщика>'],   // имя попадёт в метаданные записи
+       'admin_key' => '<админ-ключ>',
+       'storage_dir' => '/srv/example/review-recordings',
+       'retention_days' => 30,
+   ];
+   ```
+
+   Где держать `config.php`, на выбор:
+   - рядом с `upload.php` (в репозитории сайта его не коммитить);
+   - вне webroot, например `/srv/example/review-recorder/config.php`, и указать путь в
+     переменной окружения PHP `REVIEW_RECORDER_CONFIG` (в пуле FPM:
+     `env[REVIEW_RECORDER_CONFIG] = /srv/example/review-recorder/config.php`);
+   - вне webroot, а рядом с `upload.php` положить `config.php` из одной строки
+     `<?php return require '/srv/example/review-recorder/config.php';` — удобно, если файлы
+     виджета приезжают на сервер деплоем из репозитория сайта.
+
+   Права на серверный конфиг: `root:www-data`, `0640` (PHP читает, но не меняет).
+
+5. **Лимиты загрузки.** Запись грузится частями по `chunk_bytes` (5 МБ по умолчанию). Часть
+   должна проходить через PHP `upload_max_filesize` / `post_max_size` и nginx
+   `client_max_body_size`.
+
+6. **Если на сайте есть заголовки безопасности:** `Permissions-Policy` должен разрешать
+   `display-capture` и `microphone` для `self`, а `Content-Security-Policy` — скрипты, стили и
+   `connect-src` для каталога виджета.
+
+7. **Проверка:** открыть сайт без ключа — виджета нет; открыть `https://example.com/?review=<ключ>`
+   — появилась панель; записать несколько секунд и сохранить — в каталоге записей появились
+   видео и JSON.
+
+## Ссылка для приёмщика
 
 ```
-GET upload.php?action=list&admin=<key>               # JSON with metadata of all recordings
-GET upload.php?action=download&id=<id>&admin=<key>   # the video file
+https://example.com/?review=<ключ>
 ```
 
-If storage has to stay inside the webroot, deny it in the web server. Apache is covered by the
-`.htaccess` the endpoint writes into the storage directory; nginx needs a rule:
+Ключ проверяется на сервере, сохраняется в куке на 30 дней и убирается из адресной строки.
+Дальше приёмщик ходит по сайту как обычно. Выйти из режима приёмки — пункт меню панели
+«Выйти из режима приёмки» или `?review=off`. Кука привязана к домену: на другом поддомене
+ссылку с ключом нужно открыть заново. Если сайт делает редиректы (по языку, гео и т. п.),
+параметр `review` при редиректе надо сохранять.
+
+## Где лежат записи
+
+В `storage_dir` на каждую запись два файла: видео `<id>.webm` (или `.mp4`, `.mov` — как
+записал браузер или телефон) и `<id>.json`. `id` — `ГГГГММДД-ЧЧММСС-<8 hex>` (время UTC).
+Незавершённые загрузки лежат в `tmp/` и удаляются через сутки. Записи старше
+`retention_days` удаляются автоматически (проверка не чаще раза в час, при загрузке и list;
+`0` — не удалять).
+
+Пример JSON:
+
+```json
+{
+  "id": "20261207-163015-1a2b3c4d",
+  "created_at": "2026-12-07T16:30:15+00:00",
+  "completed_at": "2026-12-07T16:31:02+00:00",
+  "reviewer": "anna",
+  "source": "screen",
+  "page": "https://example.com/catalog/",
+  "pages": [
+    { "t": 0, "url": "https://example.com/catalog/" },
+    { "t": 42, "url": "https://example.com/cart/" }
+  ],
+  "comment": "Кнопка оформления не реагирует",
+  "duration_sec": 95,
+  "mime": "video/webm",
+  "size": 18234567,
+  "file": "20261207-163015-1a2b3c4d.webm",
+  "user_agent": "Mozilla/5.0 ...",
+  "original_name": ""
+}
+```
+
+- `reviewer` — имя ключа из `config.php`;
+- `source` — `screen` (запись в браузере) или `file` (загруженный файл);
+- `page` — страница, с которой начали; `pages` — страницы, открытые во время записи,
+  с секундой от начала;
+- `comment` — текст, введённый после стопа; `original_name` — имя загруженного файла.
+
+## Админ-API
+
+Список и скачивание — по админ-ключу в параметре `admin` или заголовке `X-Review-Admin`
+(заголовок лучше: ключ не попадёт в логи веб-сервера).
+
+```bash
+# все записи, JSON {ok, items: [метаданные...]}, новые первыми
+curl -H "X-Review-Admin: <админ-ключ>" \
+  "https://example.com/review-recorder/upload.php?action=list"
+
+# скачать видео
+curl -OJ -H "X-Review-Admin: <админ-ключ>" \
+  "https://example.com/review-recorder/upload.php?action=download&id=<id>"
+```
+
+Без верного ключа — 403. Сами файлы записей по прямому URL недоступны, потому что лежат вне
+webroot. Если каталог записей всё же внутри webroot: для Apache виджет сам кладёт туда
+`.htaccess` с запретом, для nginx нужно правило:
 
 ```nginx
 location ^~ /review-recorder/storage/ { deny all; }
 ```
 
-Chunk size (`chunk_bytes`, 5 MB by default) must fit PHP `upload_max_filesize` /
-`post_max_size` and nginx `client_max_body_size`. Requires the `mbstring` extension.
+## Ограничения
 
-## Browser support
+- Звук вкладки не пишется — только микрофон.
+- Safari и Firefox не проверены; у них нет выбора вкладки, записывается экран или окно.
+- На телефонах записи из браузера нет — только загрузка файла встроенной записи экрана.
+- Окно записи должно оставаться открытым до сохранения: закрыли — запись пропала.
+- Размер одной записи ограничен `max_bytes` (1 ГБ по умолчанию).
 
-| Browser | Screen recording | Notes |
-|---|---|---|
-| Chrome, Edge, Opera, Yandex (desktop) | yes | full support, tab audio is not recorded |
-| Firefox (desktop) | yes | no tab picker: choose the window or screen |
-| Safari 15.4+ (macOS) | partly | records the screen or window; MP4 output |
-| iOS, Android | no | upload a file from the built-in screen recorder |
+## Файлы
 
-The page must be served over HTTPS (or localhost). If the site sends `Permissions-Policy`,
-it must allow `display-capture` and `microphone` for `self`; a `Content-Security-Policy`
-must allow scripts, styles and `connect-src` for the recorder directory.
+| Файл | Что делает |
+|---|---|
+| `review.js` | подключается на всех страницах, вход и выход из режима приёмки, загрузка виджета |
+| `widget.js`, `widget.css` | панель на странице и интерфейс окна записи |
+| `recorder.html`, `recorder.js` | окно записи: захват экрана и микрофона, MediaRecorder |
+| `uploader.js` | загрузка записи частями |
+| `upload.php` | приём записей, list/download, автоочистка |
+| `config.example.php` | пример конфига |
+
+## Лицензия
+
+MIT, см. [LICENSE](LICENSE).
