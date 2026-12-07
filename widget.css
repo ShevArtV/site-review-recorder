@@ -29,14 +29,13 @@
 .panel.window {
   width: 100%;
   max-width: none;
-  min-height: 100vh;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   animation: none;
 }
-.panel.window .body { padding: 20px; gap: 16px; }
-.panel.window header { padding: 16px 20px; }
+.panel.window .body { padding: 12px 16px 14px; gap: 10px; }
+.panel.window header { padding: 10px 16px; }
 
 header {
   display: flex;

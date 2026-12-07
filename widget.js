@@ -49,9 +49,29 @@
     else channel.postMessage({ type: 'cmd', cmd, arg });
   }
 
+  const RECORDER_NAME = 'review-recorder';
+  const RECORDER_FEATURES = 'popup,width=340,height=180';
+  const recorderUrl = () => api.base + 'recorder.html?page=' + encodeURIComponent(location.href);
+
   function openRecorder() {
-    const page = encodeURIComponent(location.href);
-    window.open(api.base + 'recorder.html?page=' + page, 'review-recorder', 'popup,width=380,height=340');
+    window.open(recorderUrl(), RECORDER_NAME, RECORDER_FEATURES);
+  }
+
+  // Bring the already open recorder window to front; reopen it only if it is gone.
+  function focusRecorder() {
+    const w = window.open('', RECORDER_NAME, RECORDER_FEATURES);
+    if (!w) return;
+    let blank = false;
+    try { blank = w.location.href === 'about:blank'; } catch (e) { /* cross-origin: real window */ }
+    if (blank) w.location.href = recorderUrl();
+    else w.focus();
+  }
+
+  // Recorder window: fit its height to the content of the current state.
+  function fitWindow() {
+    if (mode !== 'window' || !root) return;
+    const diff = Math.ceil(root.getBoundingClientRect().height) - window.innerHeight;
+    if (diff) { try { window.resizeBy(0, diff); } catch (e) { /* not resizable */ } }
   }
 
   function btn(action, label, iconName, cls, extra) {
@@ -86,10 +106,10 @@
     if (s === 'ready') {
       const main = mode === 'window'
         ? btn('start', 'Выбрать вкладку и начать', 'rec', 'text primary')
-        : btn('focus', 'Открыть окно записи', 'window', 'text');
+        : btn('focus', 'Перейти к окну записи', 'window', 'text');
       const hint = mode === 'window'
         ? 'В списке выберите вкладку сайта. Это окно можно свернуть — запись продолжится при переходах по страницам.'
-        : 'Окно записи открыто: нажмите в нём «Выбрать вкладку и начать».';
+        : 'Нажмите в окне записи «Выбрать вкладку и начать».';
       return '<div class="row">' + main + micBtn() + '</div><p class="note">' + hint + '</p>' + msg;
     }
     if (s === 'recording' || s === 'paused') {
@@ -159,6 +179,7 @@
       const ta = root.querySelector('[data-f="comment"]');
       if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     }
+    fitWindow();
     tick();
   }
 
@@ -187,7 +208,7 @@
 
   const actions = {
     open: openRecorder,
-    focus: openRecorder,
+    focus: focusRecorder,
     start: () => send('start'),
     pause: () => send('pause'),
     resume: () => send('resume'),
@@ -240,7 +261,7 @@
       const style = document.createElement('link');
       style.rel = 'stylesheet';
       style.href = api.base + 'widget.css';
-      style.onload = style.onerror = () => { host.style.visibility = ''; };
+      style.onload = style.onerror = () => { host.style.visibility = ''; fitWindow(); };
       shadow.appendChild(style);
       const box = document.createElement('div');
       shadow.appendChild(box);
