@@ -60,13 +60,13 @@
       return;
     }
     if (param) {
-      stripParam();
       const body = new FormData();
       body.append('action', 'check');
       body.append('key', param);
       const res = await fetch(api.endpoint, { method: 'POST', body, credentials: 'same-origin' }).catch(() => null);
       if (!res || !res.ok) return;
       writeCookie(param, 30 * 86400);
+      stripParam();
     }
     api.key = readCookie();
     if (!api.key) return;

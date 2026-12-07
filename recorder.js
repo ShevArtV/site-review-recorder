@@ -33,9 +33,13 @@
   let parts = [];
   let blob = null;
   let pages = [];
+  // Another recorder window is already busy: this idle one stays silent and closes,
+  // otherwise page widgets get two alternating states and the panel blinks.
+  let yielded = false;
+  let announced = false;
 
   function publish() {
-    channel.postMessage({ type: 'state', state });
+    if (!yielded && announced) channel.postMessage({ type: 'state', state });
     if (window.ReviewRecorderWidget) window.ReviewRecorderWidget.render(state);
   }
 
@@ -162,6 +166,11 @@
 
   channel.onmessage = (e) => {
     const msg = e.data || {};
+    if (msg.type === 'state' && msg.state && msg.state.status !== 'ready' && state.status === 'ready') {
+      yielded = true;
+      window.close();
+    }
+    if (yielded) return;
     if (msg.type === 'hello') publish();
     if (msg.type === 'cmd' && typeof controller[msg.cmd] === 'function') controller[msg.cmd](msg.arg);
   };
@@ -173,10 +182,12 @@
       e.returnValue = '';
     }
   });
-  window.addEventListener('pagehide', () => channel.postMessage({ type: 'closed' }));
+  window.addEventListener('pagehide', () => { if (!yielded) channel.postMessage({ type: 'closed' }); });
 
   document.addEventListener('DOMContentLoaded', () => {
     window.ReviewRecorderWidget.mount('window');
-    publish();
+    // Ask a possibly running recorder window to answer before announcing ourselves.
+    channel.postMessage({ type: 'hello' });
+    setTimeout(() => { announced = true; publish(); }, 300);
   });
 })();
