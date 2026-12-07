@@ -91,6 +91,17 @@
       + '<i style="width:' + pct + '%"></i></div><p class="note">Загрузка… ' + pct + '%</p>';
   }
 
+  // Update the progress bar in place (full render recreates the panel and restarts its animation).
+  function updateProgress(p) {
+    const bar = root && root.querySelector('.bar');
+    if (!bar) return false;
+    const pct = Math.round(p * 100);
+    bar.setAttribute('aria-valuenow', pct);
+    bar.firstElementChild.style.width = pct + '%';
+    bar.nextElementSibling.textContent = 'Загрузка… ' + pct + '%';
+    return true;
+  }
+
   function commentField() {
     return '<label class="field"><span>Комментарий или ссылка на задачу</span>'
       + '<textarea rows="2" data-f="comment" placeholder="Необязательно">' + esc(comment) + '</textarea></label>';
@@ -167,7 +178,8 @@
       tick();
       return;
     }
-    root.innerHTML = '<section class="panel ' + mode + '" aria-label="Запись для приёмки">'
+    const shown = !!root.querySelector('.panel');
+    root.innerHTML = '<section class="panel ' + mode + (shown ? ' still' : '') + '" aria-label="Запись для приёмки">'
       + '<header><strong>Приёмка</strong>' + chip()
       + (mode === 'page' ? btn('menu', 'Ещё', 'more', 'icon small', ' aria-expanded="' + menuOpen + '"') + btn('collapse', 'Свернуть', 'min', 'icon small') : '')
       + '</header>'
@@ -195,7 +207,7 @@
     try {
       await window.ReviewRecorderUpload(api.endpoint, api.key, file.blob, {
         source: 'file', page: location.href, comment, name: file.blob.name,
-      }, (p) => { file.progress = p; render(); });
+      }, (p) => { file.progress = p; if (view === 'file') updateProgress(p) || render(); });
       file = { status: 'saved', progress: 1, message: '' };
       comment = '';
     } catch (e) {
@@ -288,10 +300,15 @@
       render();
     },
     render(next) {
-      const prev = state.status + '|' + state.mic + '|' + state.message + '|' + Math.round((state.progress || 0) * 100);
+      const key = () => state.status + '|' + state.mic + '|' + state.message;
+      const pct = () => Math.round((state.progress || 0) * 100);
+      const prev = key();
+      const prevPct = pct();
       state = Object.assign({ mic: state.mic }, next);
-      const now = state.status + '|' + state.mic + '|' + state.message + '|' + Math.round((state.progress || 0) * 100);
-      if (prev !== now) render();
+      if (prev !== key()) render();
+      else if (pct() !== prevPct && state.status === 'uploading' && !(mode === 'page' && view === 'file')) {
+        updateProgress(state.progress) || render();
+      }
     },
   };
 })();
