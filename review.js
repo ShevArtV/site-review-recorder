@@ -8,6 +8,8 @@
 (function () {
   'use strict';
   if (window.__reviewRecorder) return;
+  // An embedded page is not a page of its own: no second panel, no extra timeline entry.
+  if (window.top !== window.self) return;
 
   const COOKIE = 'rr_key';
   const script = document.currentScript;
