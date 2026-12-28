@@ -81,6 +81,10 @@ dependencies, works with any PHP site. Documentation below is in Russian.
    Путь к остальным файлам и к `upload.php` скрипт берёт из своего `src`, поэтому каталог
    может называться как угодно.
 
+   Панель стоит справа внизу. Если этот угол занят другим инструментом, угол задаёт
+   `data-position` на том же теге: `bottom-right` (по умолчанию), `bottom-left`, `top-right`,
+   `top-left`.
+
 3. **Каталог записей вне webroot**, владелец — пользователь, от которого работает PHP-FPM
    (часто `www-data`; посмотреть — `user` в конфиге пула, например
    `/etc/php/8.x/fpm/pool.d/*.conf`):

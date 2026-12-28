@@ -260,13 +260,19 @@
     }
   }
 
+  function corner(position) {
+    const y = /^top-/.test(position) ? 'top' : 'bottom';
+    const x = /-left$/.test(position) ? 'left' : 'right';
+    return x + ':16px;' + y + ':16px;';
+  }
+
   window.ReviewRecorderWidget = {
     mount(m) {
       mode = m;
       host = document.createElement('div');
       host.setAttribute('data-review-recorder', '');
       host.style.cssText = mode === 'page'
-        ? 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483000;'
+        ? 'all:initial;position:fixed;z-index:2147483000;' + corner(api.position)
         : 'all:initial;display:block;';
       host.style.visibility = 'hidden';
       shadow = host.attachShadow({ mode: 'open' });

@@ -1,6 +1,7 @@
 /*
  * Site Review Recorder — bootstrap. Include once on every page:
  *   <script src="/review-recorder/review.js" defer></script>
+ * Optional data-position: bottom-right (default) | bottom-left | top-right | top-left.
  * Does nothing (no DOM, no requests) unless the visitor entered review mode
  * via ?review=<key>. ?review=off leaves review mode.
  */
@@ -41,6 +42,7 @@
   const api = window.__reviewRecorder = {
     base,
     endpoint: base + 'upload.php',
+    position: (script && script.dataset.position) || 'bottom-right',
     key: '',
     load,
     exit() {
