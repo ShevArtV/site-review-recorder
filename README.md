@@ -207,6 +207,31 @@ webroot. Если каталог записей всё же внутри webroot
 location ^~ /review-recorder/storage/ { deny all; }
 ```
 
+## Разбор записи
+
+`tools/review.py` скачивает записи и превращает их в таблицу «время — кадр — страница — речь».
+Речь распознаётся локально (faster-whisper), запись никуда не отправляется; из сети один раз
+скачивается модель. Нужны `ffmpeg` и Python 3.9+.
+
+```bash
+python3 -m venv venv && venv/bin/pip install faster-whisper
+export REVIEW_ADMIN_KEY=<админ-ключ>      # сайт за basic auth — ещё HTTP_USER и HTTP_PASS
+U=https://example.com/review-recorder/upload.php
+
+venv/bin/python tools/review.py list  --url $U
+venv/bin/python tools/review.py fetch --url $U --out ./records <id>
+venv/bin/python tools/review.py parse ./records/<id>.json
+```
+
+Итог — каталог `<id>-разбор/`: `разбор.md`, кадр на каждую фразу и переход, `voice.wav`.
+
+- `--host stage.example.com` (list, fetch) — записи одного домена, если хранилище общее.
+- `--every 10` (parse) — дополнительно кадр каждые 10 секунд, для мест без слов.
+- `--model small` — быстрее и легче (обычно берётся `large-v3-turbo`, ~1,6 ГБ памяти), но ошибок в словах больше; можно указать каталог с моделью.
+- `REVIEW_MODELS` — где хранить модели.
+
+Числа и редкие слова сверяйте с кадром: распознавание ошибается.
+
 ## Ограничения
 
 - Звук вкладки не пишется — только микрофон.
@@ -225,6 +250,7 @@ location ^~ /review-recorder/storage/ { deny all; }
 | `uploader.js` | загрузка записи частями |
 | `upload.php` | приём записей, list/download, автоочистка |
 | `config.example.php` | пример конфига |
+| `tools/review.py` | разбор: скачивание, расшифровка речи, кадры (на сайт не нужен) |
 
 ## Лицензия
 
